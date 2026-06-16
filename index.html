@@ -8,163 +8,172 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'DM Sans', sans-serif; background: #fff; color: #000; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 40px 20px; }
-  .wrap { width: 100%; max-width: 560px; }
+  .wrap { width: 100%; max-width: 500px; }
   .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-bottom: 40px; }
   .field label { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #999; margin-bottom: 6px; }
   .field input { font-family: 'DM Sans', sans-serif; font-size: 20px; font-weight: 700; border: none; border-bottom: 2px solid #000; outline: none; width: 100%; padding: 2px 0; color: #000; background: transparent; text-transform: uppercase; }
   .field input.lower { text-transform: none; }
-  .field input::placeholder { color: #ccc; font-weight: 700; }
-  .hint { font-size: 11px; color: #bbb; margin-top: 5px; font-weight: 400; letter-spacing: 0.04em; }
+  .price-field { display: none; }
+  .price-field.visible { display: block; }
   .divider { height: 1px; background: #eee; margin-bottom: 32px; }
   #readback { font-size: 17px; font-weight: 400; line-height: 1.6; color: #000; min-height: 52px; }
   #readback.empty { color: #ccc; }
   #readback strong { font-weight: 700; }
+  #readback .risk { display: block; margin-top: 10px; }
+  #readback .warn { display: block; margin-top: 10px; color: #c0392b; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="fields">
     <div class="field">
-      <label>Order Type</label>
-      <input id="order-type" placeholder="BUY LIMIT" autocomplete="off" spellcheck="false" oninput="calc()">
-      <div class="hint">market · limit · stop · stop-limit</div>
-    </div>
-    <div class="field">
       <label>Side</label>
-      <input id="side" placeholder="BUY" autocomplete="off" spellcheck="false" oninput="calc()">
-      <div class="hint">buy · sell</div>
+      <input id="side" autocomplete="off" spellcheck="false" oninput="calc()">
     </div>
     <div class="field">
-      <label>Ticker</label>
-      <input id="ticker" placeholder="AAPL" maxlength="5" autocomplete="off" spellcheck="false" oninput="calc()">
+      <label>Order Type</label>
+      <input id="order-type" autocomplete="off" spellcheck="false" oninput="calc()">
     </div>
-    <div class="field">
-      <label>Shares</label>
-      <input id="shares" placeholder="100" type="number" min="1" class="lower" oninput="calc()">
-    </div>
-    <div class="field">
-      <label>Limit Price</label>
-      <input id="limit-price" placeholder="185.00" type="number" class="lower" oninput="calc()">
-      <div class="hint">for limit &amp; stop-limit orders</div>
-    </div>
-    <div class="field">
+    <div class="field price-field" id="field-stop">
       <label>Stop Price</label>
-      <input id="stop-price" placeholder="180.00" type="number" class="lower" oninput="calc()">
-      <div class="hint">for stop &amp; stop-limit orders</div>
+      <input id="stop-price" type="number" class="lower" oninput="calc()">
+    </div>
+    <div class="field price-field" id="field-limit">
+      <label>Limit Price</label>
+      <input id="limit-price" type="number" class="lower" oninput="calc()">
     </div>
   </div>
   <div class="divider"></div>
-  <div id="readback" class="empty">Start typing above to see your order explained.</div>
+  <div id="readback" class="empty">Start typing to see your order explained.</div>
 </div>
 <script>
   function g(id) { return document.getElementById(id).value.trim(); }
   function gf(id) { return parseFloat(document.getElementById(id).value); }
 
+  function detectType(raw) {
+    const r = raw.toLowerCase().replace(/[-_\s]+/g, ' ');
+    const has = w => r.includes(w);
+    if (has('stop limit') || has('limit stop') || has('stop lmt') || has('stoplimit')) return 'stop-limit';
+    if (has('stop loss') || has('stoploss') || has('stop')) return 'stop';
+    if (has('limit') || has('lmt')) return 'limit';
+    if (has('market') || has('mkt')) return 'market';
+    return null;
+  }
+
   function calc() {
-    const raw = g('order-type').toLowerCase().replace(/[-\s]+/g, ' ');
+    const raw = g('order-type');
     const side = g('side').toLowerCase();
-    const ticker = g('ticker').toUpperCase();
-    const shares = gf('shares');
     const limitPrice = gf('limit-price');
     const stopPrice = gf('stop-price');
     const out = document.getElementById('readback');
 
+    document.getElementById('field-limit').classList.remove('visible');
+    document.getElementById('field-stop').classList.remove('visible');
+
+    const type = detectType(raw);
     const action = side === 'buy' ? 'buy' : side === 'sell' ? 'sell' : null;
-    const sym = ticker || 'the stock';
-    const sh = shares ? `<strong>${shares} share${shares !== 1 ? 's' : ''}</strong> of` : '';
+
+    if (type === 'limit' || type === 'stop-limit') document.getElementById('field-limit').classList.add('visible');
+    if (type === 'stop' || type === 'stop-limit') document.getElementById('field-stop').classList.add('visible');
+
     const hasLimit = !isNaN(limitPrice);
     const hasStop = !isNaN(stopPrice);
+    const lp = hasLimit ? `<strong>$${limitPrice.toFixed(2)}</strong>` : 'your limit price';
+    const sp = hasStop ? `<strong>$${stopPrice.toFixed(2)}</strong>` : 'your stop price';
+    const art = (hasLimit || hasStop) ? 'This' : 'A';
 
-    let type = null;
-    if (raw.includes('stop limit') || raw.includes('stop-limit')) type = 'stop-limit';
-    else if (raw.includes('stop loss') || raw.includes('stop')) type = 'stop';
-    else if (raw.includes('limit')) type = 'limit';
-    else if (raw.includes('market')) type = 'market';
-
-    if (!type) {
-      out.innerHTML = 'Start typing an order type — try <strong>market</strong>, <strong>limit</strong>, <strong>stop</strong>, or <strong>stop-limit</strong>.';
+    if (!type && !action) {
+      out.innerHTML = 'Start typing to see your order explained.';
       out.className = 'empty'; return;
     }
 
-    let sentence = '';
+    if (!type && action) {
+      const common = action === 'buy'
+        ? `A <strong>buy</strong> order instructs your broker to acquire shares. Common types: <strong>market</strong> (buy immediately at current price), <strong>limit</strong> (buy only at a set price or lower — placed below the market), <strong>stop</strong> (buy once price rises to a trigger — placed above the market), <strong>stop-limit</strong> (trigger + price cap combined).`
+        : `A <strong>sell</strong> order instructs your broker to exit a position. Common types: <strong>market</strong> (sell immediately at current price), <strong>limit</strong> (sell only at a set price or higher — placed above the market), <strong>stop</strong> (sell once price falls to a trigger — placed below the market, also called a stop-loss), <strong>stop-limit</strong> (trigger + price floor combined).`;
+      out.innerHTML = common;
+      out.className = ''; return;
+    }
+
+    let main = '', risk = '', warn = '';
 
     if (type === 'market') {
-      if (action && sh && ticker) {
-        sentence = `You are placing an order to <strong>${action}</strong> ${sh} <strong>${sym}</strong> immediately at the best available current market price — execution is guaranteed but the exact price is not.`;
-      } else if (action) {
-        sentence = `A <strong>market order</strong> to <strong>${action}</strong> will execute immediately at the best available price — you won't control the exact fill price.`;
+      if (action === 'buy') {
+        main = `${art} market order to <strong>buy</strong> executes immediately at whatever price the stock is currently trading — you get in fast, but you have no control over the exact price you pay.`;
+        risk = `Best used when getting into the position quickly matters more than the precise entry price.`;
+      } else if (action === 'sell') {
+        main = `${art} market order to <strong>sell</strong> executes immediately at the best available bid — your shares are gone fast, but the fill price isn't guaranteed.`;
+        risk = `Best used when exiting quickly is the priority, not squeezing out the last cent.`;
       } else {
-        sentence = `A <strong>market order</strong> executes immediately at the best available price — fast, but the exact fill price isn't guaranteed.`;
+        main = `${art} market order executes immediately at the current market price — no price control, just speed.`;
+        risk = `Fill is guaranteed; the exact price is not.`;
       }
+
     } else if (type === 'limit') {
       if (action === 'buy') {
-        if (sh && ticker && hasLimit) {
-          sentence = `You are placing an order to <strong>buy</strong> ${sh} <strong>${sym}</strong> only if the price drops to <strong>$${limitPrice.toFixed(2)}</strong> or lower — if it never reaches that level, the order won't fill.`;
-        } else if (hasLimit) {
-          sentence = `A <strong>buy limit order</strong> at <strong>$${limitPrice.toFixed(2)}</strong> will only execute if the price drops to that level or below — you won't pay more than your limit.`;
-        } else {
-          sentence = `A <strong>buy limit order</strong> lets you set the maximum price you're willing to pay — your order only fills at that price or better.`;
-        }
+        main = `${art} buy limit order is placed below the market and will only execute at ${lp} or lower — if the stock never drops to that level, the order won't fill.`;
+        risk = `It gives you price control but not guaranteed execution.`;
       } else if (action === 'sell') {
-        if (sh && ticker && hasLimit) {
-          sentence = `You are placing an order to <strong>sell</strong> ${sh} <strong>${sym}</strong> only if the price rises to <strong>$${limitPrice.toFixed(2)}</strong> or higher — if it stays below that, the order won't fill.`;
-        } else if (hasLimit) {
-          sentence = `A <strong>sell limit order</strong> at <strong>$${limitPrice.toFixed(2)}</strong> will only execute if the price reaches that level or above — you won't sell for less than your limit.`;
-        } else {
-          sentence = `A <strong>sell limit order</strong> lets you set the minimum price you'll accept — your order only fills at that price or better.`;
-        }
+        main = `${art} sell limit order is placed above the market and will only execute at ${lp} or higher — your shares won't be sold for less than that.`;
+        risk = `If the stock doesn't reach that level, the order remains open.`;
       } else {
-        sentence = hasLimit
-          ? `A <strong>limit order</strong> at <strong>$${limitPrice.toFixed(2)}</strong> will only execute at that price or better — it may not fill if the market never reaches it.`
-          : `A <strong>limit order</strong> only executes at your specified price or better — you control the price but not whether it fills.`;
+        main = `${art} limit order only executes at ${lp} or better — buy limits are placed below the market, sell limits above it.`;
+        risk = `No fill is guaranteed if the price never reaches your level.`;
       }
+
     } else if (type === 'stop') {
       if (action === 'sell') {
-        if (sh && ticker && hasStop) {
-          sentence = `If <strong>${sym}</strong> drops to <strong>$${stopPrice.toFixed(2)}</strong>, your order to <strong>sell</strong> ${sh} <strong>${sym}</strong> will trigger and execute at the next available market price.`;
-        } else if (hasStop) {
-          sentence = `A <strong>sell stop order</strong> triggers at <strong>$${stopPrice.toFixed(2)}</strong> — once hit, it becomes a market order and sells at the next available price.`;
-        } else {
-          sentence = `A <strong>sell stop order</strong> triggers when the price falls to your stop level, then executes as a market order — protecting you from further downside.`;
-        }
+        main = `${art} sell stop order is placed below the market and remains open until the stock drops to ${sp} — at that point it triggers and becomes a market order, selling at the next available price.`;
+        risk = `It's a protective tool: you're defining the maximum loss you're willing to take before getting out.`;
       } else if (action === 'buy') {
-        if (sh && ticker && hasStop) {
-          sentence = `If <strong>${sym}</strong> rises to <strong>$${stopPrice.toFixed(2)}</strong>, your order to <strong>buy</strong> ${sh} <strong>${sym}</strong> will trigger and execute at the next available market price.`;
-        } else if (hasStop) {
-          sentence = `A <strong>buy stop order</strong> triggers at <strong>$${stopPrice.toFixed(2)}</strong> — once hit, it becomes a market order and buys at the next available price.`;
-        } else {
-          sentence = `A <strong>buy stop order</strong> triggers when the price rises to your stop level, then executes as a market order — often used to enter a breakout.`;
-        }
+        main = `${art} buy stop order is placed above the market and remains open until the stock rises to ${sp} — once triggered, it becomes a market order and executes at the next available price.`;
+        risk = `Often used to enter on a breakout above a key level, confirming upward momentum before committing.`;
       } else {
-        sentence = hasStop
-          ? `A <strong>stop order</strong> at <strong>$${stopPrice.toFixed(2)}</strong> will trigger when the price hits that level, then execute immediately as a market order.`
-          : `A <strong>stop order</strong> waits until the price hits your stop level, then converts to a market order and executes at the next available price.`;
+        main = `${art} stop order remains open until the price hits ${sp} — at that point it converts to a market order and executes immediately.`;
+        risk = `Sell stops are placed below the market (protection); buy stops are placed above it (breakout entry).`;
       }
+
     } else if (type === 'stop-limit') {
       if (action === 'sell') {
         if (hasStop && hasLimit) {
-          sentence = `If <strong>${sym}</strong> drops to <strong>$${stopPrice.toFixed(2)}</strong>, a limit order to <strong>sell</strong>${sh ? ` ${sh} <strong>${sym}</strong>` : ''} will activate at <strong>$${limitPrice.toFixed(2)}</strong> or better — but if price gaps below the limit, it may not fill.`;
+          if (stopPrice > limitPrice) {
+            main = `${art} sell stop-limit order triggers when the stock drops to ${sp}, then places a limit order at ${lp} — the shares won't be sold below that price.`;
+            risk = `The tradeoff: if the stock gaps down past ${lp}, the limit won't be reachable and the order won't fill — leaving you in the position.`;
+          } else {
+            main = `${art} sell stop-limit has a limit price ${lp} set above the stop price ${sp}, which is uncommon.`;
+            warn = `When the stop triggers at ${sp}, the limit order at ${lp} will already be above the current market price — meaning it fills immediately like a market order. The limit provides no price protection in this configuration. Typically, the limit is set below the stop to define a floor.`;
+          }
         } else {
-          sentence = `A <strong>sell stop-limit order</strong> triggers at your stop price, then places a limit order — giving you price control but no guarantee of execution if the market moves fast.`;
+          main = `${art} sell stop-limit order triggers when the stock drops to ${sp}, then places a limit order at ${lp} — the shares won't be sold below that price.`;
+          risk = `The tradeoff: if the stock gaps down past your limit, the order won't fill and you remain in the position.`;
         }
       } else if (action === 'buy') {
         if (hasStop && hasLimit) {
-          sentence = `If <strong>${sym}</strong> rises to <strong>$${stopPrice.toFixed(2)}</strong>, a limit order to <strong>buy</strong>${sh ? ` ${sh} <strong>${sym}</strong>` : ''} will activate at <strong>$${limitPrice.toFixed(2)}</strong> or better — but it may not fill if price moves past your limit quickly.`;
+          if (limitPrice > stopPrice) {
+            main = `${art} buy stop-limit order triggers when the stock rises to ${sp}, then places a limit order at ${lp} — you won't pay more than that.`;
+            risk = `The risk: if price moves fast through your limit, you may miss the fill entirely.`;
+          } else {
+            main = `${art} buy stop-limit has a limit price ${lp} set below the stop price ${sp}, which is uncommon.`;
+            warn = `When the stop triggers at ${sp}, the limit order at ${lp} will already be below the current market price — meaning it fills immediately like a market order. The limit provides no price cap in this configuration. Typically, the limit is set above the stop to cap what you'll pay.`;
+          }
         } else {
-          sentence = `A <strong>buy stop-limit order</strong> triggers at your stop price, then places a limit order — you control the entry price but risk missing the fill in a fast market.`;
+          main = `${art} buy stop-limit order triggers when the stock rises to ${sp}, then places a limit order at ${lp} — you won't pay more than that.`;
+          risk = `The risk: if price moves fast through your limit, you may miss the fill entirely.`;
         }
       } else {
-        sentence = hasStop && hasLimit
-          ? `A <strong>stop-limit order</strong> triggers at <strong>$${stopPrice.toFixed(2)}</strong> and places a limit order at <strong>$${limitPrice.toFixed(2)}</strong> — price controlled, but not guaranteed to fill.`
-          : `A <strong>stop-limit order</strong> combines a stop trigger with a limit price — it gives you price control after the trigger, but won't fill if the market skips past your limit.`;
+        main = `${art} stop-limit order triggers at ${sp} and then places a limit order at ${lp} — giving you price control after the trigger fires.`;
+        risk = `Unlike a plain stop order, execution isn't guaranteed if the market moves quickly past your limit.`;
       }
     }
 
-    out.innerHTML = sentence;
+    let html = main;
+    if (risk) html += `<span class="risk">${risk}</span>`;
+    if (warn) html += `<span class="warn">${warn}</span>`;
+    out.innerHTML = html;
     out.className = '';
   }
 
-  document.getElementById('order-type').focus();
+  document.getElementById('side').focus();
 </script>
 </body>
 </html>
